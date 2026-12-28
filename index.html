@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#06344f">
+  <title>Brigotta Water</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <p id="demo" class="demo" hidden>Demo with made-up people. Nothing here is real.</p>
+  <nav aria-label="Main">
+    <span id="brand">Brigotta Water</span>
+    <a href="#/home" data-page="home">Home</a>
+    <a href="#/people" data-page="people">Customers</a>
+    <a href="#/bills" data-page="bills">Bills</a>
+    <a href="#/payments" data-page="payments">Money</a>
+    <a href="#/settings" data-page="settings">Settings</a>
+  </nav>
+  <p id="status" class="status" role="status" hidden></p>
+  <main id="view" tabindex="-1"><p>Loading…</p></main>
+  <dialog id="dialog"></dialog>
+  <div id="toast" role="status"></div>
+  <script src="config.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
