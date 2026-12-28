@@ -64,7 +64,27 @@ dd{margin:0;font-weight:700}.receipt .total{font-size:1.3rem;font-weight:800;bor
 #toast{position:fixed;left:50%;bottom:5.5rem;transform:translateX(-50%);background:var(--deep);color:#fff;padding:.7rem 1.1rem;border-radius:.7rem;width:max-content;max-width:92vw;opacity:0;pointer-events:none;z-index:20}
 #toast.show{opacity:1}#toast.bad{background:var(--owe)}
 .demo{margin:0;background:#ffe9a8;text-align:center;font-size:.85rem;padding:.3rem}
-.gate{max-width:22rem;margin:3rem auto;text-align:center}.gate label{text-align:left}
+body.signed-out{min-height:100vh;padding:0;background:radial-gradient(ellipse at 15% 15%,#7fd6e866,transparent 42%),linear-gradient(145deg,#eaf5f8,#d9ebf1)}
+.gate{min-height:100vh;display:grid;place-items:center;max-width:34rem;margin:auto;padding:1.25rem}
+.gate-card{width:100%;background:#fff;border:1px solid #d3e3e9;border-radius:1.5rem;padding:clamp(1.5rem,6vw,2.5rem);text-align:center;box-shadow:0 1.5rem 4rem #06344f1c}
+.gate-card>img{display:block;margin:0 auto 1.25rem}
+.gate-card h1{font-size:2rem;color:var(--deep);margin:.2rem 0 .6rem}
+.gate-card>p{color:var(--muted)}
+.gate-card .eyebrow{font-size:.75rem;letter-spacing:.16em;font-weight:800;color:var(--water);margin:0}
+.gate-card .auth-copy{margin:.4rem 0 1.4rem}
+.gate-card .auth-note{font-size:.85rem;margin:1.2rem 0 0}
+.gate label{text-align:left}
+.gate input{min-height:3rem;margin-top:.3rem}
+.login-form label{margin:1rem 0}
+.team-panel,.account-panel{margin-top:1rem}
+.team-invite{display:grid;grid-template-columns:minmax(0,1fr) minmax(7rem,.55fr);gap:.5rem 1rem;align-items:end;margin:1rem 0}
+.team-invite label{margin:0}.team-invite .btn{grid-column:1/-1}
+.team-list{margin-top:1rem;overflow:hidden}
+.team-member{align-items:center}
+.team-role{width:min(8rem,100%);margin:0;font-size:.8rem}
+.team-role select{padding:.45rem}
+.account-panel form{max-width:26rem}
+@media(max-width:28rem){.team-invite{grid-template-columns:1fr}.team-invite .btn{grid-column:auto}.team-member{align-items:flex-start}}
 .signed-out nav{display:none}
 :focus-visible{outline:3px solid #f2a900;outline-offset:2px}
 @media(min-width:56rem){

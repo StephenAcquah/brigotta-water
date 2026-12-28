@@ -22,7 +22,7 @@ async function supabaseStore() {
   const all = async (table, key) => {
     const out = [];
     for (let from = 0; ; from += 1000) {
-      const page = ok(await sb.from(table).select('*').order(key).range(from, from + 999));
+      const page = ok(await sb.from(table).select('*').eq('owner_id', me.owner_id).order(key).range(from, from + 999));
       out.push(...page);
       if (page.length < 1000) return out;
     }
@@ -43,33 +43,58 @@ async function supabaseStore() {
     },
     async send(op) {
       const { type, row, id } = op;
-      if (type === 'saveSettings') ok(await sb.from('settings').upsert({ ...row, owner_id: me.id }, { onConflict: 'owner_id' }));
+      if (type === 'saveSettings') ok(await sb.from('settings').upsert({ ...row, owner_id: me.owner_id }, { onConflict: 'owner_id' }));
       else if (type === 'saveCustomer') {
-        if (op.isNew) await insertOnce('customers', row);
+        if (op.isNew) await insertOnce('customers', { ...row, owner_id: me.owner_id });
         else { const { id: cid, ...rest } = row; ok(await sb.from('customers').update(rest).eq('id', cid)); }
       } else if (type === 'deleteCustomer') ok(await sb.from('customers').delete().eq('id', id));
-      else if (type === 'addBill') await insertOnce('bills', row);
+      else if (type === 'addBill') await insertOnce('bills', { ...row, owner_id: me.owner_id });
       else if (type === 'deleteBill') ok(await sb.from('bills').delete().eq('id', id));
-      else if (type === 'addPayment') await insertOnce('payments', row);
+      else if (type === 'addPayment') await insertOnce('payments', { ...row, owner_id: me.owner_id });
       else if (type === 'voidPayment') ok(await sb.from('payments').update({ voided: true }).eq('id', id));
     },
   };
-  const remember = (user) => {
-    me = { id: user.id, email: user.email };
+  const remember = (user, membership) => {
+    me = {
+      id: user.id,
+      email: user.email,
+      owner_id: membership?.team_owner_id || user.owner_id || user.id,
+      role: membership?.team_role || user.role || 'owner',
+    };
     localStorage.setItem(USER, JSON.stringify(me));
     offline = createOffline({ remote, storage: localStorage, userId: me.id });
   };
   const forget = () => { me = null; offline = null; localStorage.removeItem(USER); };
+  const membershipFor = async (user) => {
+    const { data, error } = await sb.rpc('ensure_team_membership');
+    if (error) throw error;
+    const member = data?.[0];
+    if (!member) throw new Error('Your business membership could not be loaded.');
+    if (!member.is_active) {
+      offline?.forgetCopy();
+      forget();
+      await sb.auth.signOut({ scope: 'local' });
+      throw Object.assign(new Error('Your access to this business has been removed.'), { signedOut: true });
+    }
+    remember(user, member);
+    return me;
+  };
   if (me) remember(me);
 
   return {
     async user() {
-      if (me) return me;
-      const user = ok(await sb.auth.getSession()).session?.user;
-      if (user) remember(user);
-      return me;
+      const { data, error } = await sb.auth.getSession();
+      if (error) throw error;
+      const user = data.session?.user;
+      if (!user) {
+        if (!navigator.onLine && me) return me;
+        return null;
+      }
+      if (me?.id === user.id && me.owner_id && me.role && navigator.onLine) return membershipFor(user);
+      if (me?.id === user.id && !navigator.onLine) return me;
+      return membershipFor(user);
     },
-    async signIn(email, password) { remember(ok(await sb.auth.signInWithPassword({ email, password })).user); },
+    async signIn(email, password) { await membershipFor(ok(await sb.auth.signInWithPassword({ email, password })).user); },
     async signOut() {
       if (!navigator.onLine) throw new Error('Connect to the internet to sign out.');
       ok(await sb.auth.signOut({ scope: 'local' }));
@@ -81,20 +106,38 @@ async function supabaseStore() {
       const { data, error } = await sb.auth.getSession();
       if (error) throw error;
       if (!data.session || data.session.user.id !== me.id) { forget(); throw Object.assign(new Error('Sign in again.'), { signedOut: true }); }
+      await membershipFor(data.session.user);
       await offline.sync();
+    },
+    async members() {
+      if (!['owner', 'manager'].includes(me.role)) return [];
+      const { data, error } = await sb.from('team_members')
+        .select('user_id,email,role,active,created_at')
+        .eq('owner_id', me.owner_id)
+        .order('created_at');
+      return ok({ data, error });
+    },
+    async manageTeam(input) {
+      const { data, error } = await sb.functions.invoke('manage-team', { body: input });
+      if (error) throw error;
+      return data;
+    },
+    async updatePassword(password) {
+      const { error } = await sb.auth.updateUser({ password });
+      if (error) throw error;
     },
     pending: () => offline.pending(),
     failed: () => offline.failed(),
     clearFailed: () => offline.clearFailed(),
-    async saveSettings(row) { offline.push({ type: 'saveSettings', row }); },
+    async saveSettings(row) { offline.push({ type: 'saveSettings', row: { ...row, owner_id: me.owner_id } }); },
     async saveCustomer(c) {
-      offline.push({ type: 'saveCustomer', isNew: !c.id, row: { ...c, id: c.id || crypto.randomUUID() } });
+      offline.push({ type: 'saveCustomer', isNew: !c.id, row: { ...c, id: c.id || crypto.randomUUID(), owner_id: me.owner_id } });
     },
     async deleteCustomer(id) { offline.push({ type: 'deleteCustomer', id }); },
-    async addBills(rows) { offline.push(...rows.map((r) => ({ type: 'addBill', row: { ...r, id: crypto.randomUUID() } }))); },
+    async addBills(rows) { offline.push(...rows.map((r) => ({ type: 'addBill', row: { ...r, id: crypto.randomUUID(), owner_id: me.owner_id } }))); },
     async deleteBill(id) { offline.push({ type: 'deleteBill', id }); },
     async addPayment(p) {
-      const row = { ...p, id: crypto.randomUUID(), voided: false, created_at: new Date().toISOString() };
+      const row = { ...p, id: crypto.randomUUID(), owner_id: me.owner_id, voided: false, created_at: new Date().toISOString() };
       offline.push({ type: 'addPayment', row });
       return row;
     },
@@ -110,10 +153,13 @@ function demoStore() {
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* keep in memory */ } };
   const id = () => Math.random().toString(36).slice(2, 10);
   return {
-    async user() { return { email: 'demo' }; },
+    async user() { return { email: 'demo', role: 'owner', owner_id: 'demo' }; },
     async signIn() {},
     async signOut() { location.href = location.pathname; },
     async load() { return structuredClone(data); },
+    async members() { return []; },
+    async manageTeam() { throw new Error('Team management is only available in a signed-in business account.'); },
+    async updatePassword() { throw new Error('Password changes are only available in a signed-in business account.'); },
     async saveSettings(s) { data.settings = { ...data.settings, ...s }; save(); },
     async saveCustomer(c) {
       if (c.id) Object.assign(data.customers.find((x) => x.id === c.id), c);

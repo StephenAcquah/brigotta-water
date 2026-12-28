@@ -14,8 +14,23 @@ const monthName = (m) => new Date(m.slice(0, 7) + '-15').toLocaleDateString('en-
 const dayName = (d) => new Date(d + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 const DEFAULTS = { business_name: 'Brigotta Water', phone: '', momo: '', unit_name: 'unit', unit_price: 0 };
-let store, db, accounts, settings;
+let store, db, accounts, settings, currentUser, teamMembers = [];
+let installPromptEvent = null;
 const ui = { search: '', filter: 'all', month: thisMonth() };
+const isInstalled = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function updateInstallButtons() {
+  $$('[data-install]').forEach((button) => { button.hidden = isInstalled(); });
+}
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installPromptEvent = e;
+  updateInstallButtons();
+});
+window.addEventListener('appinstalled', () => {
+  installPromptEvent = null;
+  updateInstallButtons();
+  toast('App installed');
+});
 
 async function refresh() {
   db = await store.load();
@@ -261,6 +276,37 @@ function payments() {
 function setup() {
   const f = (name, label, type = 'text', extra = '') =>
     `<label>${label}<input name="${name}" type="${type}" ${extra} value="${esc(settings[name])}"></label>`;
+  const account = `<section class="panel account-panel">
+    <h2>Account</h2><p>${esc(currentUser.email || '')} <span class="tag">${esc(currentUser.role)}</span></p>
+    ${isDemo ? '' : `<form id="passwordform">
+      <label>Set or change password<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+      <label>Confirm password<input name="confirm" type="password" autocomplete="new-password" minlength="8" required></label>
+      <button class="btn ghost">Update password</button>
+    </form>`}
+    <button class="btn ghost" data-install>Install app</button>
+    <button class="btn ghost" data-signout>${isDemo ? 'Leave demo' : 'Sign out'}</button>
+  </section>`;
+  if (currentUser.role === 'staff') {
+    return `<header class="bar"><h1>Account</h1></header>${account}`;
+  }
+  const team = isDemo ? '' : `<section class="panel team-panel">
+    <h2>Team</h2><p>Invite staff to share this business. Managers have the same access as you.</p>
+    <form id="inviteform" class="team-invite">
+      <label>Email address<input name="email" type="email" autocomplete="email" required></label>
+      <label>Role<select name="role"><option value="staff">Staff</option><option value="manager">Manager</option></select></label>
+      <button class="btn">Send invitation</button>
+    </form>
+    <ul class="list team-list">${teamMembers.map((m) => `<li class="row team-member">
+      <div><strong>${esc(m.email || 'No email')}</strong><small>${m.active ? 'Active' : 'Access removed'} · ${esc(m.role)}</small></div>
+      ${m.role === 'owner' ? '<span class="tag">Owner</span>' : m.user_id === currentUser.id ? '<span class="tag">You · Manager</span>' : `<label class="team-role">Role
+        <select name="role" aria-label="Role for ${esc(m.email)}">
+          <option value="staff" ${m.role === 'staff' ? 'selected' : ''}>Staff</option>
+          <option value="manager" ${m.role === 'manager' ? 'selected' : ''}>Manager</option>
+        </select></label>
+        <button class="btn small ghost" data-team-role="${esc(m.user_id)}">${m.active ? 'Save role' : 'Restore access'}</button>
+        ${m.active ? `<button class="link danger" data-team-remove="${esc(m.user_id)}">Remove</button>` : ''}`}
+    </li>`).join('')}</ul>
+  </section>`;
   const price = 'min="0" step="0.01" inputmode="decimal"';
   return `<header class="bar"><h1>Settings</h1></header>
   <form id="settingsform" class="panel">
@@ -271,9 +317,10 @@ function setup() {
     ${f('unit_price', 'Price for one unit (GH₵)', 'number', price)}
     <button class="btn">Save settings</button>
   </form>
+  ${team}
   <div class="actions"><button class="btn ghost" data-backup>Download all customers and balances</button>
-  <a class="btn ghost" href="guide/index.html">How to use this app</a>
-  <button class="btn ghost" data-signout>${isDemo ? 'Leave demo' : 'Sign out'}</button></div>`;
+  <a class="btn ghost" href="guide/index.html">How to use this app</a></div>
+  ${account}`;
 }
 
 const routes = { home, people, person, bills, payments, settings: setup };
@@ -282,7 +329,10 @@ function render() {
   const page = routes[name] || home;
   view.innerHTML = page(id);
   $$('nav a').forEach((a) => a.toggleAttribute('aria-current', a.dataset.page === (name === 'person' ? 'people' : name || 'home')));
+  const settingsLink = $('nav a[data-page="settings"]');
+  if (settingsLink) settingsLink.textContent = currentUser?.role === 'staff' ? 'Account' : 'Settings';
   $('#brand').textContent = settings.business_name;
+  updateInstallButtons();
   previewBills();
 }
 
@@ -292,6 +342,25 @@ function openDialog(html) {
   dialog.innerHTML = html;
   dialog.showModal();
   $$('[data-close]', dialog).forEach((b) => (b.onclick = () => dialog.close()));
+}
+
+async function installApp() {
+  if (!installPromptEvent) {
+    openDialog(`<h2>Install Brigotta Water</h2>
+      <p>Open your browser menu (or the Share menu on iPhone or iPad), then choose <b>Add to Home Screen</b> or <b>Install app</b>.</p>
+      <div class="actions"><button class="btn ghost" data-close>Got it</button></div>`);
+    return;
+  }
+  const prompt = installPromptEvent;
+  installPromptEvent = null;
+  try {
+    await prompt.prompt();
+    const choice = await prompt.userChoice;
+    if (choice.outcome === 'accepted') toast('App installed');
+    updateInstallButtons();
+  } catch (e) {
+    toast(explain(e), true);
+  }
 }
 
 function customerForm(id) {
@@ -412,13 +481,26 @@ function download(name, rows) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 const dec = (p) => (p / 100).toFixed(2);
+async function teamRequest(button, input, success) {
+  button.disabled = true;
+  try {
+    await store.manageTeam(input);
+    teamMembers = await store.members();
+    render();
+    toast(success);
+  } catch (e) {
+    toast(explain(e), true);
+    button.disabled = false;
+  }
+}
 
 /* ---------- Events ---------- */
 document.addEventListener('click', async (e) => {
-  const t = e.target.closest('[data-new],[data-edit],[data-pay],[data-receipt],[data-bill],[data-delbill],[data-filter],[data-csv],[data-backup],[data-signout],[data-sync],[data-failed]');
+  const t = e.target.closest('[data-new],[data-edit],[data-pay],[data-receipt],[data-bill],[data-delbill],[data-filter],[data-csv],[data-backup],[data-signout],[data-sync],[data-failed],[data-team-role],[data-team-remove],[data-install]');
   if (!t) return;
   const d = t.dataset;
-  if ('new' in d) customerForm();
+  if ('install' in d) installApp();
+  else if ('new' in d) customerForm();
   else if (d.edit) customerForm(d.edit);
   else if (d.pay) payForm(d.pay);
   else if (d.receipt) receipt(d.receipt);
@@ -430,6 +512,13 @@ document.addEventListener('click', async (e) => {
       [a.customer.name, a.customer.phone, a.customer.location, r.prev_reading, r.reading, r.units, dec(r.amountP), dec(statement(a, r).arrears), dec(r.paidP), dec(statement(a, r).total)]))]);
   else if ('backup' in d) download(`customers-${today()}.csv`, [['Name', 'Phone', 'House', 'Total billed', 'Total paid', 'Balance'],
     ...accounts.map((a) => [a.customer.name, a.customer.phone, a.customer.location, dec(a.billed), dec(a.paid), dec(a.balance)])]);
+  else if (d.teamRole) {
+    const role = $('select[name="role"]', t.closest('.team-member')).value;
+    teamRequest(t, { action: 'set-role', user_id: d.teamRole, role }, 'Team access updated');
+  }
+  else if (d.teamRemove) {
+    if (confirm('Remove this person’s access to the business?')) teamRequest(t, { action: 'remove', user_id: d.teamRemove }, 'Team access removed');
+  }
   else if ('sync' in d) syncNow();
   else if ('failed' in d) showFailed();
   else if ('signout' in d) {
@@ -442,7 +531,7 @@ view.addEventListener('input', (e) => {
   else if (e.target.id === 'month') { if (e.target.value) { ui.month = e.target.value; render(); } }
   else previewBills();
 });
-view.addEventListener('submit', (e) => {
+view.addEventListener('submit', async (e) => {
   e.preventDefault();
   if (e.target.id === 'billform') {
     const all = billRows();
@@ -455,18 +544,59 @@ view.addEventListener('submit', (e) => {
     d.unit_price = Number(d.unit_price || 0); 
     act(e.submitter, () => store.saveSettings(d), 'Settings saved');
   }
+  if (e.target.id === 'inviteform') {
+    const form = e.target;
+    if (form.email.value.trim().toLowerCase() === currentUser.email?.toLowerCase()) {
+      return toast('You are already a member of this business.', true);
+    }
+    try {
+      e.submitter.disabled = true;
+      await store.manageTeam({ action: 'invite', email: form.email.value, role: form.role.value });
+      teamMembers = await store.members();
+      render();
+      toast('Invitation sent');
+    } catch (err) {
+      toast(explain(err), true);
+      e.submitter.disabled = false;
+    }
+  }
+  if (e.target.id === 'passwordform') {
+    const form = e.target;
+    if (form.password.value !== form.confirm.value) return toast('The passwords do not match.', true);
+    try {
+      e.submitter.disabled = true;
+      await store.updatePassword(form.password.value);
+      form.reset();
+      toast('Password updated');
+    } catch (err) {
+      toast(explain(err), true);
+    } finally {
+      e.submitter.disabled = false;
+    }
+  }
 });
 window.addEventListener('hashchange', () => { dialog.close(); render(); window.scrollTo(0, 0); });
 
 /* ---------- Start ---------- */
-function gate(html) { document.body.classList.add('signed-out'); view.innerHTML = `<div class="gate"><img src="icon.svg" alt="" width="96">${html}</div>`; }
+function gate(html) {
+  document.body.classList.add('signed-out');
+  view.innerHTML = `<section class="gate"><div class="gate-card"><img src="icon.svg" alt="" width="88">${html}</div></section>`;
+  updateInstallButtons();
+}
 async function start() {
   if (!isDemo && !isConfigured) return gate(`<h1>Almost ready</h1><p>Add your Supabase URL and key in <code>config.js</code>. The steps are in the README.</p><a class="btn" href="?demo">Try it with sample data</a>`);
   try {
     store = await createStore();
-    if (!(await store.user())) {
-      gate(`<h1>Sign in</h1><form id="login"><label>Email<input name="email" type="email" autocomplete="username" required></label>
-        <label>Password<input name="password" type="password" autocomplete="current-password" required></label><button class="btn wide">Sign in</button></form>`);
+    currentUser = await store.user();
+    if (!currentUser) {
+      gate(`<p class="eyebrow">BRIGOTTA WATER</p><h1>Welcome back</h1>
+        <p class="auth-copy">Sign in to manage your water accounts.</p>
+        <form id="login" class="login-form">
+          <label>Email address<input name="email" type="email" autocomplete="username" required></label>
+          <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+          <button class="btn wide">Sign in</button>
+        </form><button class="btn ghost wide" data-install>Install app</button>
+        <p class="auth-note">Your account is provided by your business owner or manager.</p>`);
       $('#login').onsubmit = async (e) => {
         e.preventDefault(); e.submitter.disabled = true;
         const f = e.target;
@@ -478,10 +608,12 @@ async function start() {
     if (isDemo) $('#demo').hidden = false;
     // First time on this phone: fetch everything before showing totals.
     if (store.sync && !store.hasCopy()) { gate('<p>Getting your records…</p>'); await store.sync(); document.body.classList.remove('signed-out'); }
+    teamMembers = await store.members();
     await refresh();
     render();
     syncNow();
   } catch (e) {
+    if (e.signedOut) return gate(`<h1>Access removed</h1><p>Your account no longer has access to this business. Ask the owner or a manager for help.</p>`);
     gate(`<h1>Could not load</h1><p>${esc(explain(e))}</p><button class="btn" onclick="location.reload()">Try again</button>`);
   }
 }
