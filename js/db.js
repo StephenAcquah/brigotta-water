@@ -18,6 +18,16 @@ async function supabaseStore() {
   await loadLibrary();
   const sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
   const ok = ({ data, error }) => { if (error) throw error; return data; };
+  const invokeTeam = async (input) => {
+    const { data, error } = await sb.functions.invoke('manage-team', { body: input });
+    if (!error) return data;
+    if (error.context instanceof Response) {
+      let payload;
+      try { payload = await error.context.clone().json(); } catch { /* use the SDK error below */ }
+      if (typeof payload?.error === 'string') throw new Error(payload.error);
+    }
+    throw error;
+  };
   // Supabase returns at most 1000 rows per request, so read in pages.
   const all = async (table, key) => {
     const out = [];
@@ -118,9 +128,7 @@ async function supabaseStore() {
       return ok({ data, error });
     },
     async manageTeam(input) {
-      const { data, error } = await sb.functions.invoke('manage-team', { body: input });
-      if (error) throw error;
-      return data;
+      return invokeTeam(input);
     },
     async updatePassword(password) {
       const { error } = await sb.auth.updateUser({ password });
@@ -132,11 +140,7 @@ async function supabaseStore() {
         data: { full_name: fullName },
       });
       if (passwordError) throw passwordError;
-      const { data, error } = await sb.functions.invoke('manage-team', {
-        body: { action: 'complete-invite', full_name: fullName },
-      });
-      if (error) throw error;
-      return data;
+      return invokeTeam({ action: 'complete-invite', full_name: fullName });
     },
     pending: () => offline.pending(),
     failed: () => offline.failed(),
