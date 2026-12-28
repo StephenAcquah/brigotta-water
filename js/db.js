@@ -112,7 +112,7 @@ async function supabaseStore() {
     async members() {
       if (!['owner', 'manager'].includes(me.role)) return [];
       const { data, error } = await sb.from('team_members')
-        .select('user_id,email,role,active,created_at')
+        .select('user_id,email,full_name,role,active,created_at')
         .eq('owner_id', me.owner_id)
         .order('created_at');
       return ok({ data, error });
@@ -125,6 +125,18 @@ async function supabaseStore() {
     async updatePassword(password) {
       const { error } = await sb.auth.updateUser({ password });
       if (error) throw error;
+    },
+    async completeInvite(fullName, password) {
+      const { error: passwordError } = await sb.auth.updateUser({
+        password,
+        data: { full_name: fullName },
+      });
+      if (passwordError) throw passwordError;
+      const { data, error } = await sb.functions.invoke('manage-team', {
+        body: { action: 'complete-invite', full_name: fullName },
+      });
+      if (error) throw error;
+      return data;
     },
     pending: () => offline.pending(),
     failed: () => offline.failed(),
@@ -160,6 +172,7 @@ function demoStore() {
     async members() { return []; },
     async manageTeam() { throw new Error('Team management is only available in a signed-in business account.'); },
     async updatePassword() { throw new Error('Password changes are only available in a signed-in business account.'); },
+    async completeInvite() { throw new Error('Invitations are only available in a signed-in business account.'); },
     async saveSettings(s) { data.settings = { ...data.settings, ...s }; save(); },
     async saveCustomer(c) {
       if (c.id) Object.assign(data.customers.find((x) => x.id === c.id), c);

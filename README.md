@@ -10,7 +10,7 @@ Plain HTML, CSS and JavaScript. No build step. Database and login by Supabase, h
 2. SQL Editor → paste all of `supabase/schema.sql` → Run.
 3. Authentication → Users → Add user: his email and a strong password, with "Auto Confirm User" ticked.
 4. Authentication → Sign In / Providers → turn **off** "Allow new users to sign up".
-5. Authentication → URL Configuration → set the Site URL to the Vercel address after the first deploy. Team invitation links use this address.
+5. Authentication → URL Configuration → set the Site URL to the Vercel address. Add `https://YOUR-APP.vercel.app/**` under Redirect URLs as well, replacing it with your actual Vercel domain.
 6. Project Settings → API: copy the Project URL and the `anon` (or publishable) key into `config.js`.
    These are public browser settings; Vercel does not need environment variables for them. Never put the `service_role` or secret key in the app.
 
@@ -22,6 +22,10 @@ Install the Supabase CLI, then from this project folder run:
     supabase functions deploy manage-team
 
 The function uses Supabase's server-side environment and checks the signed-in user's role before inviting, changing roles, or removing access. Do not copy a service-role key into `config.js` or Vercel.
+Set the invite return address, then deploy the function:
+
+    npx supabase secrets set APP_SITE_URL=https://YOUR-APP.vercel.app
+    npx supabase functions deploy manage-team
 
 **3. GitHub**
 
@@ -41,7 +45,7 @@ Open the Vercel link and use the app's **Install app** button or your browser me
 ## Team access
 - In Settings → Team, an owner or manager can invite by email, assign Staff or Manager, change roles, and remove or restore access.
 - Managers have owner-equivalent business and team permissions. Staff can work with customers, bills, and payments, but cannot change business settings or manage the team.
-- Invitees open the email link to enter the app, then set a password in the Account section of Settings. Set the Supabase Site URL to the deployed Vercel URL so invitation links return to the app.
+- Invitees open the email link and must enter their name and choose/confirm a password on the setup screen before they can use the app. Set `APP_SITE_URL` and allow the Vercel URL in Supabase Auth Redirect URLs so the link returns to this screen.
 - If Supabase's default email delivery does not send invitations to your staff, configure a custom SMTP provider in Supabase Auth.
 - The app supports offline work, so a removed member's already-downloaded records may remain on that phone while it is offline. Have removed members connect to the internet and sign out; protect or clear any device that is no longer trusted.
 

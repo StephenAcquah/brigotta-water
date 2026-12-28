@@ -40,9 +40,7 @@ Deno.serve(async (request: Request) => {
     .eq("user_id", user.id)
     .maybeSingle();
   if (memberError) return reply({ error: memberError.message }, 500);
-  if (!member?.active || !["owner", "manager"].includes(member.role)) {
-    return reply({ error: "Only an active owner or manager can manage the team." }, 403);
-  }
+  if (!member?.active) return reply({ error: "Your access to this business is not active." }, 403);
 
   let rawInput: unknown;
   try {
@@ -54,6 +52,23 @@ Deno.serve(async (request: Request) => {
     return reply({ error: "Request body must be a JSON object." }, 400);
   }
   const input = rawInput as Record<string, unknown>;
+
+  if (input.action === "complete-invite") {
+    const fullName = typeof input.full_name === "string" ? input.full_name.trim() : "";
+    if (fullName.length < 2 || fullName.length > 100) {
+      return reply({ error: "Enter a name between 2 and 100 characters." }, 400);
+    }
+    const { error } = await admin.from("team_members")
+      .update({ full_name: fullName })
+      .eq("owner_id", member.owner_id)
+      .eq("user_id", user.id);
+    if (error) return reply({ error: error.message }, 500);
+    return reply({ ok: true });
+  }
+
+  if (!["owner", "manager"].includes(member.role)) {
+    return reply({ error: "Only an active owner or manager can manage the team." }, 403);
+  }
 
   if (input.action === "invite") {
     const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
@@ -70,7 +85,22 @@ Deno.serve(async (request: Request) => {
       return reply({ error: existing.active ? "That person is already on a team." : "That account was removed; restore it from the team list." }, 409);
     }
 
-    const { data: invitation, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email);
+    const siteUrl = Deno.env.get("APP_SITE_URL");
+    if (!siteUrl) return reply({ error: "Set the APP_SITE_URL function secret to your deployed app URL." }, 500);
+    let redirectTo: URL;
+    try {
+      redirectTo = new URL(siteUrl);
+      if (redirectTo.protocol !== "https:" && !(redirectTo.protocol === "http:" && redirectTo.hostname === "localhost")) {
+        throw new Error("Use HTTPS.");
+      }
+    } catch {
+      return reply({ error: "APP_SITE_URL must be a valid HTTPS app URL." }, 500);
+    }
+    redirectTo.searchParams.set("invite", "1");
+
+    const { data: invitation, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
+      redirectTo: redirectTo.toString(),
+    });
     if (inviteError) return reply({ error: inviteError.message }, 400);
     if (!invitation.user) return reply({ error: "Supabase did not return the invited account." }, 502);
 
@@ -81,7 +111,7 @@ Deno.serve(async (request: Request) => {
       role,
     });
     if (insertError) return reply({ error: `Invitation was sent, but team access could not be saved: ${insertError.message}` }, 500);
-    return reply({ ok: true });c
+    return reply({ ok: true });
   }
 
   const targetId = typeof input.user_id === "string" ? input.user_id : "";

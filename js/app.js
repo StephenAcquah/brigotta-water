@@ -16,6 +16,7 @@ const dayName = (d) => new Date(d + 'T12:00').toLocaleDateString('en-GB', { day:
 const DEFAULTS = { business_name: 'Brigotta Water', phone: '', momo: '', unit_name: 'unit', unit_price: 0 };
 let store, db, accounts, settings, currentUser, teamMembers = [];
 let installPromptEvent = null;
+const isInviteSetup = () => new URLSearchParams(location.search).get('invite') === '1';
 const ui = { search: '', filter: 'all', month: thisMonth() };
 const isInstalled = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 function updateInstallButtons() {
@@ -297,7 +298,7 @@ function setup() {
       <button class="btn">Send invitation</button>
     </form>
     <ul class="list team-list">${teamMembers.map((m) => `<li class="row team-member">
-      <div><strong>${esc(m.email || 'No email')}</strong><small>${m.active ? 'Active' : 'Access removed'} · ${esc(m.role)}</small></div>
+      <div><strong>${esc(m.full_name || m.email || 'No email')}</strong><small>${esc(m.email)} · ${m.active ? 'Active' : 'Access removed'} · ${esc(m.role)}</small></div>
       ${m.role === 'owner' ? '<span class="tag">Owner</span>' : m.user_id === currentUser.id ? '<span class="tag">You · Manager</span>' : `<label class="team-role">Role
         <select name="role" aria-label="Role for ${esc(m.email)}">
           <option value="staff" ${m.role === 'staff' ? 'selected' : ''}>Staff</option>
@@ -574,6 +575,23 @@ view.addEventListener('submit', async (e) => {
       e.submitter.disabled = false;
     }
   }
+  if (e.target.id === 'invite-setup-form') {
+    const form = e.target;
+    const fullName = form.full_name.value.trim();
+    if (fullName.length < 2) return toast('Enter your name.', true);
+    if (form.password.value !== form.confirm.value) return toast('The passwords do not match.', true);
+    try {
+      e.submitter.disabled = true;
+      await store.completeInvite(fullName, form.password.value);
+      history.replaceState(null, '', location.pathname + location.hash);
+      document.body.classList.remove('signed-out');
+      await start();
+      toast('Your account is ready');
+    } catch (err) {
+      toast(explain(err), true);
+      e.submitter.disabled = false;
+    }
+  }
 });
 window.addEventListener('hashchange', () => { dialog.close(); render(); window.scrollTo(0, 0); });
 
@@ -588,6 +606,23 @@ async function start() {
   try {
     store = await createStore();
     currentUser = await store.user();
+    if (isInviteSetup()) {
+      if (!currentUser) {
+        gate(`<p class="eyebrow">BRIGOTTA WATER</p><h1>Invitation link unavailable</h1>
+          <p>This invite link may have expired or already been used. Ask the person who invited you to send another.</p>
+          <a class="btn ghost wide" href="${esc(location.pathname)}">Back to sign in</a>`);
+        return;
+      }
+      gate(`<p class="eyebrow">BRIGOTTA WATER</p><h1>Finish setting up</h1>
+        <p class="auth-copy">You’ve been invited to join this business as ${esc(currentUser.role)}. Add your name and choose a password to continue.</p>
+        <form id="invite-setup-form" class="login-form">
+          <label>Your name<input name="full_name" type="text" autocomplete="name" minlength="2" maxlength="100" required></label>
+          <label>Choose a password<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+          <label>Confirm password<input name="confirm" type="password" autocomplete="new-password" minlength="8" required></label>
+          <button class="btn wide">Save and continue</button>
+        </form><p class="auth-note">${esc(currentUser.email || '')}</p>`);
+      return;
+    }
     if (!currentUser) {
       gate(`<p class="eyebrow">BRIGOTTA WATER</p><h1>Welcome back</h1>
         <p class="auth-copy">Sign in to manage your water accounts.</p>

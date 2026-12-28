@@ -54,6 +54,7 @@ create table if not exists public.team_members (
   owner_id uuid not null references auth.users(id) on delete cascade,
   user_id uuid not null unique references auth.users(id) on delete cascade,
   email text not null,
+  full_name text not null default '',
   role text not null check (role in ('owner','manager','staff')),
   active boolean not null default true,
   created_at timestamptz not null default now(),
@@ -73,6 +74,8 @@ select o.owner_id, o.owner_id, coalesce(u.email, ''), 'owner'
 from existing_owners o
 left join auth.users u on u.id = o.owner_id
 on conflict (user_id) do nothing;
+
+alter table public.team_members add column if not exists full_name text not null default '';
 
 create or replace function public.is_business_member(target_owner uuid)
 returns boolean

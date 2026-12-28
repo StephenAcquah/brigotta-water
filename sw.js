@@ -1,5 +1,5 @@
 // Keeps the app itself on the phone so it opens without internet. Change VERSION after editing files.
-const VERSION = 'brigotta-v7';
+const VERSION = 'brigotta-v8';
 const LIBRARY = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';
 const FILES = ['./', 'index.html', 'styles.css', 'config.js', 'js/app.js', 'js/calc.js', 'js/db.js', 'js/offline.js',
   'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'guide/index.html',

@@ -76,6 +76,7 @@ body.signed-out{min-height:100vh;padding:0;background:radial-gradient(ellipse at
 .gate label{text-align:left}
 .gate input{min-height:3rem;margin-top:.3rem}
 .login-form label{margin:1rem 0}
+.login-form button{margin-top:.4rem}
 .team-panel,.account-panel{margin-top:1rem}
 .team-invite{display:grid;grid-template-columns:minmax(0,1fr) minmax(7rem,.55fr);gap:.5rem 1rem;align-items:end;margin:1rem 0}
 .team-invite label{margin:0}.team-invite .btn{grid-column:1/-1}
