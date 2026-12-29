@@ -8,6 +8,7 @@ Plain HTML, CSS and JavaScript. No build step. Database and login by Supabase, h
 **1. Supabase**
 1. Create a new project (keep it separate from your other systems).
 2. SQL Editor → paste all of `supabase/schema.sql` → Run.
+   If the app was already set up, run the updated file again to add optional monthly charges and preserve charge details on new bills.
 3. Authentication → Users → Add user: his email and a strong password, with "Auto Confirm User" ticked.
 4. Authentication → Sign In / Providers → turn **off** "Allow new users to sign up".
 5. Authentication → URL Configuration → set the Site URL to the Vercel address. Add `https://YOUR-APP.vercel.app/**` under Redirect URLs as well, replacing it with your actual Vercel domain.
@@ -43,11 +44,16 @@ Add New → Project → import the repository. Framework preset: **Other**. Leav
 Open the Vercel link and use the app's **Install app** button or your browser menu → "Add to Home screen".
 
 ## Team access
-- In Settings → Team, an owner or manager can invite by email, assign Staff or Manager, change roles, and remove or restore access.
+- In Settings → Team, an owner or manager can invite by email, assign Staff or Manager, change roles, and remove access.
+- Removing a member blocks their account from signing in. To reinstate them, use **Send new setup email**; Supabase sends a password-reset/setup email to their existing account, and the manager can choose their role again.
 - Managers have owner-equivalent business and team permissions. Staff can work with customers, bills, and payments, but cannot change business settings or manage the team.
 - Invitees open the email link and must enter their name and choose/confirm a password on the setup screen before they can use the app. Set `APP_SITE_URL` and allow the Vercel URL in Supabase Auth Redirect URLs so the link returns to this screen.
 - If Supabase's default email delivery does not send invitations to your staff, configure a custom SMTP provider in Supabase Auth.
 - The app supports offline work, so a removed member's already-downloaded records may remain on that phone while it is offline. Have removed members connect to the internet and sign out; protect or clear any device that is no longer trusted.
+
+## Optional charges and customer history
+- Managers can add any number of fixed monthly charges in Settings. Each saved charge is added to every customer's new monthly bill; old bill amounts are unchanged, and new bills retain their charge details.
+- Use **Print customer histories / Save as PDF** in Settings to print a separate customer history section for each customer. In the print dialog, choose **Save as PDF**.
 
 ## Before handing over
 - Sign in on the live link, add a test customer, save a bill and a part payment, then refresh and check they are still there.

@@ -19,14 +19,14 @@ nav a[aria-current]{color:var(--deep);border-color:var(--water)}
 @keyframes fill{from{transform:translateY(100px)}}
 .figures{display:grid;grid-template-columns:1fr 1fr;margin:1rem 0;background:#fff;border-radius:1rem;border:1px solid var(--line)}
 .figures div{padding:.9rem 1rem}.figures div:nth-child(n+3){border-top:1px solid var(--line)}
-.figures dt{color:var(--muted);font-size:.85rem}.figures dd{margin:0;font-size:1.45rem;font-weight:800}.figures .owe dd{color:var(--owe)}
+.figures dt{color:var(--muted);font-size:.85rem}.figures dd{margin:0;font-size:1.45rem;font-weight:800;overflow-wrap:anywhere}.figures .owe dd{color:var(--owe)}
 .bar{display:flex;justify-content:space-between;align-items:center;gap:.8rem;flex-wrap:wrap}
 .list{list-style:none;margin:0;padding:0;background:#fff;border:1px solid var(--line);border-radius:1rem}
 .row{display:flex;align-items:center;gap:.8rem;padding:.8rem 1rem;flex-wrap:wrap}
 .row+.row{border-top:1px solid var(--line)}
 .row>a,.row>div:first-child,.row>.pick{flex:1;min-width:9rem;text-decoration:none;color:inherit}
 .row strong,.row small{display:block}.row small{color:var(--muted)}
-.end{margin-left:auto;text-align:right;font-weight:700}
+.end{margin-left:auto;text-align:right;font-weight:700;min-width:0;max-width:100%;overflow-wrap:anywhere}
 .row small.paid{color:var(--ok)}.row small.part{color:var(--part)}.row small.owing{color:var(--owe)}
 .void{opacity:.55}.void .end{text-decoration:line-through}
 .tag{display:inline-block;font-weight:700;font-size:.85rem;padding:.1rem .6rem;border-radius:2rem;margin-top:.2rem}
@@ -58,9 +58,9 @@ dialog{border:0;border-radius:1.2rem;padding:1.3rem;width:min(28rem,94vw);max-he
 dialog::backdrop{background:#06344fb3}dialog h2{margin-top:0}
 .receipt{text-align:center;border:2px dashed var(--line);border-radius:1rem;padding:1rem}.receipt p{margin:.3rem 0}
 .big{font-size:2.2rem;font-weight:800}
-.receipt dl{margin:.6rem 0;border-top:1px dashed var(--line);padding-top:.4rem;text-align:left}.receipt dl div{display:flex;justify-content:space-between;gap:1rem}
+.receipt dl{margin:.6rem 0;border-top:1px dashed var(--line);padding-top:.4rem;text-align:left}.receipt dl div{display:flex;justify-content:space-between;gap:1rem;min-width:0}.receipt dd{min-width:0;overflow-wrap:anywhere;text-align:right}
 dd{margin:0;font-weight:700}.receipt .total{font-size:1.3rem;font-weight:800;border-top:2px solid var(--ink);margin-top:.3rem;padding-top:.3rem}
-.split{flex:1 0 100%;display:flex;margin:0;gap:.5rem}.split div{flex:1}.split dt{font-size:.8rem;color:var(--muted)}.split .total dd{color:var(--owe)}
+.split{flex:1 0 100%;display:flex;margin:0;gap:.5rem;min-width:0}.split div{flex:1;min-width:0}.split dt{font-size:.8rem;color:var(--muted)}.split dd{overflow-wrap:anywhere}.split .total dd{color:var(--owe)}
 #toast{position:fixed;left:50%;bottom:5.5rem;transform:translateX(-50%);background:var(--deep);color:#fff;padding:.7rem 1.1rem;border-radius:.7rem;width:max-content;max-width:92vw;opacity:0;pointer-events:none;z-index:20}
 #toast.show{opacity:1}#toast.bad{background:var(--owe)}
 .demo{margin:0;background:#ffe9a8;text-align:center;font-size:.85rem;padding:.3rem}
@@ -85,7 +85,15 @@ body.signed-out{min-height:100vh;padding:0;background:radial-gradient(ellipse at
 .team-role{width:min(8rem,100%);margin:0;font-size:.8rem}
 .team-role select{padding:.45rem}
 .account-panel form{max-width:26rem}
-@media(max-width:28rem){.team-invite{grid-template-columns:1fr}.team-invite .btn{grid-column:auto}.team-member{align-items:flex-start}}
+.password-field{display:flex;position:relative;align-items:center}
+.password-field input{padding-right:3rem}
+.password-toggle{position:absolute;right:.4rem;display:grid;place-items:center;width:2.2rem;height:2.2rem;border:0;border-radius:.4rem;background:transparent;color:var(--muted);cursor:pointer}
+.password-toggle svg{width:1.35rem;height:1.35rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.password-toggle[aria-pressed=true] .eye-slash{display:none}
+.charge-settings{margin:1rem 0;padding-top:.8rem;border-top:1px solid #b9d0da}
+.charge-settings h2{margin:.2rem 0}.charge-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(7rem,.7fr) auto;gap:.5rem;align-items:end;margin:.7rem 0}
+.charge-row label{min-width:0}.charge-row button{margin-bottom:.8rem}
+@media(max-width:28rem){.team-invite{grid-template-columns:1fr}.team-invite .btn{grid-column:auto}.team-member{align-items:flex-start}.charge-row{grid-template-columns:1fr 1fr}.charge-row button{grid-column:1/-1;justify-self:start;margin:0}}
 .signed-out nav{display:none}
 :focus-visible{outline:3px solid #f2a900;outline-offset:2px}
 @media(min-width:56rem){

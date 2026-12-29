@@ -76,15 +76,6 @@ Deno.serve(async (request: Request) => {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply({ error: "Enter a valid email address." }, 400);
     if (role !== "staff" && role !== "manager") return reply({ error: "Choose staff or manager." }, 400);
 
-    const { data: existing, error: lookupError } = await admin.from("team_members")
-      .select("user_id, active")
-      .eq("email", email)
-      .maybeSingle();
-    if (lookupError) return reply({ error: lookupError.message }, 500);
-    if (existing) {
-      return reply({ error: existing.active ? "That person is already on a team." : "That account was removed; restore it from the team list." }, 409);
-    }
-
     const siteUrl = Deno.env.get("APP_SITE_URL");
     if (!siteUrl) return reply({ error: "Set the APP_SITE_URL function secret to your deployed app URL." }, 500);
     let redirectTo: URL;
@@ -97,6 +88,35 @@ Deno.serve(async (request: Request) => {
       return reply({ error: "APP_SITE_URL must be a valid HTTPS app URL." }, 500);
     }
     redirectTo.searchParams.set("invite", "1");
+
+    const { data: existing, error: lookupError } = await admin.from("team_members")
+      .select("user_id, owner_id, active")
+      .eq("email", email)
+      .maybeSingle();
+    if (lookupError) return reply({ error: lookupError.message }, 500);
+    if (existing) {
+      if (existing.active) return reply({ error: "That person is already on a team." }, 409);
+      if (existing.owner_id !== member.owner_id) {
+        return reply({ error: "That account belongs to another business." }, 409);
+      }
+
+      const { error: emailError } = await caller.auth.resetPasswordForEmail(email, {
+        redirectTo: redirectTo.toString(),
+      });
+      if (emailError) return reply({ error: emailError.message }, 400);
+
+      const { error: unbanError } = await admin.auth.admin.updateUserById(existing.user_id, {
+        ban_duration: "none",
+      });
+      if (unbanError) return reply({ error: `Setup email sent, but login access could not be restored: ${unbanError.message}` }, 500);
+
+      const { error: restoreError } = await admin.from("team_members")
+        .update({ active: true, role })
+        .eq("owner_id", member.owner_id)
+        .eq("user_id", existing.user_id);
+      if (restoreError) return reply({ error: `Setup email sent, but team access could not be restored: ${restoreError.message}` }, 500);
+      return reply({ ok: true, reinvited: true });
+    }
 
     const { data: invitation, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
       redirectTo: redirectTo.toString(),
@@ -118,7 +138,7 @@ Deno.serve(async (request: Request) => {
   if (!targetId || targetId === user.id) return reply({ error: "Choose another team member." }, 400);
 
   const { data: target, error: targetError } = await admin.from("team_members")
-    .select("user_id, role")
+    .select("user_id, role, active")
     .eq("owner_id", member.owner_id)
     .eq("user_id", targetId)
     .maybeSingle();
@@ -126,9 +146,10 @@ Deno.serve(async (request: Request) => {
   if (!target || target.role === "owner") return reply({ error: "That team member cannot be changed." }, 404);
 
   if (input.action === "set-role") {
+    if (!target.active) return reply({ error: "Send a new setup email to restore this person's access." }, 409);
     if (input.role !== "manager" && input.role !== "staff") return reply({ error: "Choose staff or manager." }, 400);
     const { error } = await admin.from("team_members")
-      .update({ role: input.role, active: true })
+      .update({ role: input.role })
       .eq("owner_id", member.owner_id)
       .eq("user_id", targetId);
     if (error) return reply({ error: error.message }, 500);
@@ -141,6 +162,10 @@ Deno.serve(async (request: Request) => {
       .eq("owner_id", member.owner_id)
       .eq("user_id", targetId);
     if (error) return reply({ error: error.message }, 500);
+    const { error: banError } = await admin.auth.admin.updateUserById(targetId, {
+      ban_duration: "876000h",
+    });
+    if (banError) return reply({ error: `Access was removed, but login could not be disabled: ${banError.message}` }, 500);
     return reply({ ok: true });
   }
 

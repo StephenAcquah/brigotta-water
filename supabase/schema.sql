@@ -7,8 +7,10 @@ create table if not exists public.settings (
   phone text not null default '',
   momo text not null default '',
   unit_name text not null default 'unit',
-  unit_price numeric(12,2) not null default 0 check (unit_price >= 0)
+  unit_price numeric(12,2) not null default 0 check (unit_price >= 0),
+  charges jsonb not null default '[]'::jsonb
 );
+alter table public.settings add column if not exists charges jsonb not null default '[]'::jsonb;
 
 create table if not exists public.customers (
   id uuid primary key default gen_random_uuid(),
@@ -30,6 +32,7 @@ create table if not exists public.bills (
   customer_id uuid not null,
   month date not null check (extract(day from month) = 1),
   amount numeric(12,2) not null check (amount >= 0),
+  charges jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now(),
   unique (customer_id, month),
   foreign key (customer_id, owner_id) references public.customers (id, owner_id) on delete restrict
@@ -134,6 +137,7 @@ alter table public.bills add column if not exists reading numeric(12,3) check (r
 alter table public.bills add column if not exists units numeric(12,3) check (units >= 0);
 alter table public.bills alter column units type numeric(12,3);
 alter table public.bills add column if not exists price numeric(12,2) check (price >= 0);
+alter table public.bills add column if not exists charges jsonb not null default '[]'::jsonb;
 alter table public.bills drop constraint if exists bills_amount_check;
 alter table public.bills add constraint bills_amount_check check (amount >= 0);
 

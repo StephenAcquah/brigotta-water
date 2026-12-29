@@ -5,6 +5,8 @@ export const money = (p) =>
   (p < 0 ? '-' : '') + 'GH₵' + (Math.abs(p) / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export const billAmount = (units, price) => Math.round(Number(units || 0) * toP(price));
+export const billAmountWithCharges = (units, price, charges = []) =>
+  billAmount(units, price) + charges.reduce((sum, charge) => sum + toP(charge.amount), 0);
 
 export const used = (prev, now) => Math.round((Number(now) - Number(prev)) * 1000) / 1000;
 

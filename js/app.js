@@ -1,4 +1,4 @@
-import { account, buildAccounts, monthSummary, billAmount, used, lastReading, statement, toP, money, intlPhone, csv } from './calc.js';
+import { account, buildAccounts, monthSummary, billAmountWithCharges, used, lastReading, statement, toP, money, intlPhone, csv } from './calc.js';
 import { createStore, isDemo, isConfigured } from './db.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -13,7 +13,7 @@ const thisMonth = () => today().slice(0, 7);
 const monthName = (m) => new Date(m.slice(0, 7) + '-15').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 const dayName = (d) => new Date(d + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
-const DEFAULTS = { business_name: 'Brigotta Water', phone: '', momo: '', unit_name: 'unit', unit_price: 0 };
+const DEFAULTS = { business_name: 'Brigotta Water', phone: '', momo: '', unit_name: 'unit', unit_price: 0, charges: [] };
 let store, db, accounts, settings, currentUser, teamMembers = [];
 let installPromptEvent = null;
 const isInviteSetup = () => new URLSearchParams(location.search).get('invite') === '1';
@@ -51,16 +51,17 @@ function billView(bid) {
   const s = statement(a, r);
   const meter = r.reading == null ? [] : [['Last reading', num(r.prev_reading)], ['New reading', num(r.reading)],
     ['Used', `${num(r.units)} ${settings.unit_name}(s)`], [`Price per ${settings.unit_name}`, money(toP(r.price))]];
+  const chargeRows = (Array.isArray(r.charges) ? r.charges : []).map((charge) => [charge.name, money(toP(charge.amount))]);
   const sums = [['Current bill', money(s.current)], ['Arrears', money(s.arrears)],
     ...(s.paid ? [['Paid on this bill', '-' + money(s.paid)]] : []), ['Total to pay', money(s.total)],
     ...(s.ahead ? [['Paid ahead', money(s.ahead)]] : [])];
   const text = [settings.business_name, `Water bill for ${monthName(r.month)}`, c.name,
-    ...[...meter, ...sums].map(([k, v]) => `${k}: ${v}`), ...(settings.momo ? [`Mobile Money: ${settings.momo}`] : [])].join('\n');
+    ...[...meter, ...chargeRows, ...sums].map(([k, v]) => `${k}: ${v}`), ...(settings.momo ? [`Mobile Money: ${settings.momo}`] : [])].join('\n');
   const table = (rows) => `<dl>${rows.map(([k, v]) => `<div class="${k === 'Total to pay' ? 'total' : ''}"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
   openDialog(`<div class="receipt">
       <h2>${esc(settings.business_name)}</h2><p class="muted">${esc(settings.phone)}</p>
       <p>Water bill for ${monthName(r.month)}</p><p><b>${esc(c.name)}</b>${c.location ? '<br>' + esc(c.location) : ''}${c.meter_no ? '<br>Meter ' + esc(c.meter_no) : ''}</p>
-      ${meter.length ? table(meter) : ''}${table(sums)}
+      ${meter.length ? table(meter) : ''}${chargeRows.length ? table(chargeRows) : ''}${table(sums)}
       ${settings.momo ? `<p>Mobile Money: <b>${esc(settings.momo)}</b></p>` : ''}</div>
     <div class="actions noprint">
       <a class="btn" target="_blank" rel="noopener" href="https://wa.me/${intlPhone(c.phone)}?text=${encodeURIComponent(text)}">Send on WhatsApp</a>
@@ -220,6 +221,7 @@ function person(id) {
     ${c.phone ? `<a class="btn ghost" href="tel:${esc(c.phone)}">Call</a>` : ''}
     <button class="btn ghost" data-edit="${esc(c.id)}">Edit details</button>
   </div>
+  <div class="actions"><button class="btn ghost" data-customer-histories>Print customer histories / Save as PDF</button></div>
   <h2>Bills</h2>
   <ul class="list">
     ${a.opening ? `<li class="row"><div><strong>Old debt</strong><small>From before this app</small></div><div class="end">${money(a.opening)}<small>${a.openingDue ? money(a.openingDue) + ' left' : 'Paid'}</small></div></li>` : ''}
@@ -274,14 +276,23 @@ function payments() {
   ${db.payments.length ? `<ul class="list">${payRows(db.payments, true)}</ul>` : empty('Payments you record will show here.')}`;
 }
 
+function passwordField(name, label, autocomplete, extra = '') {
+  return `<label>${label}<span class="password-field">
+    <input name="${name}" type="password" autocomplete="${autocomplete}" ${extra}>
+    <button type="button" class="password-toggle" data-password-toggle aria-label="Show password" title="Show password" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m3 3 18 18"/></svg>
+    </button>
+  </span></label>`;
+}
+
 function setup() {
   const f = (name, label, type = 'text', extra = '') =>
     `<label>${label}<input name="${name}" type="${type}" ${extra} value="${esc(settings[name])}"></label>`;
   const account = `<section class="panel account-panel">
     <h2>Account</h2><p>${esc(currentUser.email || '')} <span class="tag">${esc(currentUser.role)}</span></p>
     ${isDemo ? '' : `<form id="passwordform">
-      <label>Set or change password<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
-      <label>Confirm password<input name="confirm" type="password" autocomplete="new-password" minlength="8" required></label>
+      ${passwordField('password', 'Set or change password', 'new-password', 'minlength="8" required')}
+      ${passwordField('confirm', 'Confirm password', 'new-password', 'minlength="8" required')}
       <button class="btn ghost">Update password</button>
     </form>`}
     <button class="btn ghost" data-install>Install app</button>
@@ -304,11 +315,19 @@ function setup() {
           <option value="staff" ${m.role === 'staff' ? 'selected' : ''}>Staff</option>
           <option value="manager" ${m.role === 'manager' ? 'selected' : ''}>Manager</option>
         </select></label>
-        <button class="btn small ghost" data-team-role="${esc(m.user_id)}">${m.active ? 'Save role' : 'Restore access'}</button>
-        ${m.active ? `<button class="link danger" data-team-remove="${esc(m.user_id)}">Remove</button>` : ''}`}
+        ${m.active
+          ? `<button class="btn small ghost" data-team-role="${esc(m.user_id)}">Save role</button>
+             <button class="link danger" data-team-remove="${esc(m.user_id)}">Remove</button>`
+          : `<button class="btn small ghost" data-team-invite="${esc(m.user_id)}">Send new setup email</button>`}`}
     </li>`).join('')}</ul>
   </section>`;
   const price = 'min="0" step="0.01" inputmode="decimal"';
+  const chargeFields = (Array.isArray(settings.charges) ? settings.charges : []).map((charge) => `
+    <div class="charge-row">
+      <label>Charge name<input name="charge_name" value="${esc(charge.name)}" required></label>
+      <label>Amount (GH₵)<input name="charge_amount" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(charge.amount)}" required></label>
+      <button type="button" class="link danger" data-charge-remove>Remove</button>
+    </div>`).join('');
   return `<header class="bar"><h1>Settings</h1></header>
   <form id="settingsform" class="panel">
     ${f('business_name', 'Business name', 'text', 'required')}
@@ -316,10 +335,17 @@ function setup() {
     ${f('momo', 'Mobile Money number for payments', 'tel')}
     ${f('unit_name', 'Name of one meter unit (unit, m³, gallon)', 'text', 'required')}
     ${f('unit_price', 'Price for one unit (GH₵)', 'number', price)}
+    <section class="charge-settings">
+      <h2>Optional taxes / monthly charges</h2>
+      <p class="muted">Every charge is added to each customer's new monthly bill.</p>
+      <div id="charge-fields">${chargeFields}</div>
+      <button type="button" class="btn ghost small" data-charge-add>Add charge</button>
+    </section>
     <button class="btn">Save settings</button>
   </form>
   ${team}
   <div class="actions"><button class="btn ghost" data-backup>Download all customers and balances</button>
+  <button class="btn ghost" data-customer-histories>Print customer histories / Save as PDF</button>
   <a class="btn ghost" href="guide/index.html">How to use this app</a></div>
   ${account}`;
 }
@@ -448,6 +474,44 @@ function receipt(pid) {
   };
 }
 
+function printCustomerHistories() {
+  const printWindow = window.open('', '_blank');
+  if (!printWindow) return toast('Allow pop-ups to print or save customer histories as PDF.', true);
+  const pages = accounts.map((a) => {
+    const c = a.customer;
+    const bills = [
+      ...(a.opening ? [`<tr><td>Before app</td><td>Opening balance</td><td>${money(a.opening)}</td></tr>`] : []),
+      ...a.rows.map((r) => `<tr><td>${esc(monthName(r.month))}</td><td>${esc(r.reading == null ? 'Bill' : `${num(r.units)} ${settings.unit_name}`)}${(r.charges || []).map((charge) => `<br>${esc(charge.name)}: ${money(toP(charge.amount))}`).join('')}</td><td>${money(r.amountP)}</td></tr>`),
+    ].join('');
+    const payments = [...a.payments]
+      .sort((left, right) => left.paid_on.localeCompare(right.paid_on))
+      .map((p) => `<tr><td>${esc(dayName(p.paid_on))}</td><td>${esc(p.method)}${p.note ? ` · ${esc(p.note)}` : ''}${p.voided ? ' · Cancelled' : ''}</td><td>${money(toP(p.amount))}</td></tr>`)
+      .join('');
+    return `<section class="customer-sheet">
+      <header><h1>${esc(settings.business_name)}</h1><p>${esc(settings.phone)}</p></header>
+      <h2>${esc(c.name)}</h2>
+      <p>${esc([c.location, c.phone && `Phone ${c.phone}`, c.meter_no && `Meter ${c.meter_no}`, `Started at ${num(c.start_reading || 0)} ${settings.unit_name}`, c.notes].filter(Boolean).join(' · '))}</p>
+      <p>Rate: ${money(toP(c.rate))} per ${esc(settings.unit_name)} · Opening debt: ${money(toP(c.opening_balance))} · Balance: <strong>${money(a.balance)}</strong> · ${c.active ? 'Active' : 'Stopped'}</p>
+      <h3>Bills</h3>
+      ${bills ? `<table><thead><tr><th>Month</th><th>Details</th><th>Amount</th></tr></thead><tbody>${bills}</tbody></table>` : '<p>No bills recorded.</p>'}
+      <h3>Payments</h3>
+      ${payments ? `<table><thead><tr><th>Date</th><th>Method / note</th><th>Amount</th></tr></thead><tbody>${payments}</tbody></table>` : '<p>No payments recorded.</p>'}
+    </section>`;
+  }).join('');
+  const styles = `@page{margin:12mm}body{font:12px Arial,sans-serif;color:#102a38}h1{font-size:20px;margin:0}h2{font-size:18px;margin:14px 0 4px}h3{font-size:14px;margin:12px 0 4px}p{margin:4px 0}.customer-sheet{break-after:page;page-break-after:always}.customer-sheet:last-child{break-after:auto;page-break-after:auto}table{width:100%;border-collapse:collapse;font-size:11px}th,td{text-align:left;padding:4px;border-bottom:1px solid #bbb}th:last-child,td:last-child{text-align:right;white-space:nowrap}thead{display:table-header-group}@media print{.customer-sheet{break-after:page;page-break-after:always}.customer-sheet:last-child{break-after:auto;page-break-after:auto}}`;
+  let printStarted = false;
+  const startPrint = () => {
+    if (printStarted) return;
+    printStarted = true;
+    printWindow.focus();
+    printWindow.print();
+  };
+  printWindow.onload = startPrint;
+  printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(settings.business_name)} customer histories</title><style>${styles}</style></head><body>${pages || '<p>No customers to print.</p>'}</body></html>`);
+  printWindow.document.close();
+  setTimeout(startPrint, 1000);
+}
+
 /* ---------- Bills and downloads ---------- */
 function billRows() {
   return $$('#billform li').map((li) => {
@@ -456,8 +520,10 @@ function billRows() {
     const filled = before !== '' && now !== '';
     const units = filled ? used(before, now) : 0;
     const good = filled && Number(before) >= 0 && units >= 0;
+    const charges = Array.isArray(settings.charges) ? settings.charges : [];
     return { li, good, low: filled && units < 0, units, row: { customer_id: c.id, month: ui.month + '-01',
-      prev_reading: Number(before), reading: Number(now), units, price: Number(c.rate), amount: billAmount(units, c.rate) / 100 } };
+      prev_reading: Number(before), reading: Number(now), units, price: Number(c.rate),
+      amount: billAmountWithCharges(units, c.rate, charges) / 100, charges: charges.map(({ name, amount }) => ({ name, amount: Number(amount) })) } };
   });
 }
 // Money carried in from before: arrears, or payment made ahead.
@@ -466,8 +532,9 @@ function previewBills() {
   if (!$('#billform')) return;
   let total = 0, n = 0, wrong = 0;
   for (const { li, good, low, units, row } of billRows()) {
+    const extras = row.charges.length ? ` + ${row.charges.map((charge) => `${charge.name} ${money(toP(charge.amount))}`).join(', ')}` : '';
     $('output', li).textContent = low ? 'New reading is lower than the last one. Check the meter.'
-      : good ? `Used ${num(units)} × ${money(toP(row.price))}. Current ${money(toP(row.amount))}, ${before_(li)}, total ${money(Math.max(0, find(li.dataset.id).balance + toP(row.amount)))}` : '';
+      : good ? `Used ${num(units)} × ${money(toP(row.price))}${extras}. Current ${money(toP(row.amount))}, ${before_(li)}, total ${money(Math.max(0, find(li.dataset.id).balance + toP(row.amount)))}` : '';
     $('output', li).classList.toggle('wrong', low);
     if (good) { total += toP(row.amount); n++; }
     if (low) wrong++;
@@ -497,10 +564,27 @@ async function teamRequest(button, input, success) {
 
 /* ---------- Events ---------- */
 document.addEventListener('click', async (e) => {
-  const t = e.target.closest('[data-new],[data-edit],[data-pay],[data-receipt],[data-bill],[data-delbill],[data-filter],[data-csv],[data-backup],[data-signout],[data-sync],[data-failed],[data-team-role],[data-team-remove],[data-install]');
+  const t = e.target.closest('[data-password-toggle],[data-charge-add],[data-charge-remove],[data-customer-histories],[data-team-invite],[data-new],[data-edit],[data-pay],[data-receipt],[data-bill],[data-delbill],[data-filter],[data-csv],[data-backup],[data-signout],[data-sync],[data-failed],[data-team-role],[data-team-remove],[data-install]');
   if (!t) return;
   const d = t.dataset;
-  if ('install' in d) installApp();
+  if ('passwordToggle' in d) {
+    const input = t.parentElement.querySelector('input');
+    input.type = input.type === 'password' ? 'text' : 'password';
+    const visible = input.type === 'text';
+    t.setAttribute('aria-pressed', String(visible));
+    t.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+    t.title = visible ? 'Hide password' : 'Show password';
+  }
+  else if ('chargeAdd' in d) {
+    $('#charge-fields').insertAdjacentHTML('beforeend', `<div class="charge-row">
+      <label>Charge name<input name="charge_name" required></label>
+      <label>Amount (GH₵)<input name="charge_amount" type="number" min="0" step="0.01" inputmode="decimal" required></label>
+      <button type="button" class="link danger" data-charge-remove>Remove</button>
+    </div>`);
+  }
+  else if ('chargeRemove' in d) t.closest('.charge-row').remove();
+  else if ('customerHistories' in d) printCustomerHistories();
+  else if ('install' in d) installApp();
   else if ('new' in d) customerForm();
   else if (d.edit) customerForm(d.edit);
   else if (d.pay) payForm(d.pay);
@@ -518,7 +602,14 @@ document.addEventListener('click', async (e) => {
     teamRequest(t, { action: 'set-role', user_id: d.teamRole, role }, 'Team access updated');
   }
   else if (d.teamRemove) {
-    if (confirm('Remove this person’s access to the business?')) teamRequest(t, { action: 'remove', user_id: d.teamRemove }, 'Team access removed');
+    if (confirm('Remove this person’s access? They will be blocked from signing in and will need a new setup email to return.')) {
+      teamRequest(t, { action: 'remove', user_id: d.teamRemove }, 'Team access removed');
+    }
+  }
+  else if (d.teamInvite) {
+    const member = teamMembers.find((item) => item.user_id === d.teamInvite);
+    const role = $('select[name="role"]', t.closest('.team-member')).value;
+    teamRequest(t, { action: 'invite', email: member.email, role }, 'New setup email sent');
   }
   else if ('sync' in d) syncNow();
   else if ('failed' in d) showFailed();
@@ -542,7 +633,15 @@ view.addEventListener('submit', async (e) => {
   }
   if (e.target.id === 'settingsform') {
     const d = Object.fromEntries(new FormData(e.target));
-    d.unit_price = Number(d.unit_price || 0); 
+    d.unit_price = Number(d.unit_price || 0);
+    const chargeRows = $$('.charge-row', e.target).map((row) => ({
+      name: $('input[name="charge_name"]', row).value.trim(),
+      amount: Number($('input[name="charge_amount"]', row).value),
+    }));
+    if (chargeRows.some((charge) => !charge.name || !Number.isFinite(charge.amount) || charge.amount < 0)) {
+      return toast('Enter a name and a valid non-negative amount for each charge.', true);
+    }
+    d.charges = chargeRows;
     act(e.submitter, () => store.saveSettings(d), 'Settings saved');
   }
   if (e.target.id === 'inviteform') {
@@ -617,8 +716,8 @@ async function start() {
         <p class="auth-copy">You’ve been invited to join this business as ${esc(currentUser.role)}. Add your name and choose a password to continue.</p>
         <form id="invite-setup-form" class="login-form">
           <label>Your name<input name="full_name" type="text" autocomplete="name" minlength="2" maxlength="100" required></label>
-          <label>Choose a password<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
-          <label>Confirm password<input name="confirm" type="password" autocomplete="new-password" minlength="8" required></label>
+          ${passwordField('password', 'Choose a password', 'new-password', 'minlength="8" required')}
+          ${passwordField('confirm', 'Confirm password', 'new-password', 'minlength="8" required')}
           <button class="btn wide">Save and continue</button>
         </form><p class="auth-note">${esc(currentUser.email || '')}</p>`);
       return;
@@ -628,7 +727,7 @@ async function start() {
         <p class="auth-copy">Sign in to manage your water accounts.</p>
         <form id="login" class="login-form">
           <label>Email address<input name="email" type="email" autocomplete="username" required></label>
-          <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+          ${passwordField('password', 'Password', 'current-password', 'required')}
           <button class="btn wide">Sign in</button>
         </form><button class="btn ghost wide" data-install>Install app</button>
         <p class="auth-note">Your account is provided by your business owner or manager.</p>`);

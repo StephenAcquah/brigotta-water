@@ -1,7 +1,7 @@
 // Run with:  node --test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { account, buildAccounts, monthSummary, billAmount, toP, intlPhone, csv, used, lastReading, statement } from '../js/calc.js';
+import { account, buildAccounts, monthSummary, billAmount, billAmountWithCharges, toP, intlPhone, csv, used, lastReading, statement } from '../js/calc.js';
 
 const bills = [{ month: '2026-11-01', amount: 60 }, { month: '2026-10-01', amount: 50 }];
 
@@ -23,6 +23,8 @@ test('no rounding drift', () => {
   assert.equal(toP(0.1) + toP(0.2), 30);
   assert.equal(billAmount(3, 1.1), 330);
   assert.equal(billAmount(2.5, 4), 1000);
+  assert.equal(billAmountWithCharges(2, 8, [{ amount: 10 }, { amount: 0.25 }]), 2625);
+  assert.equal(billAmountWithCharges(2, 8), 1600);
 });
 test('month summary', () => {
   const acc = buildAccounts([{ id: 1 }, { id: 2 }],
