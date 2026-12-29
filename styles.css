@@ -73,6 +73,14 @@ body.signed-out{min-height:100vh;padding:0;background:radial-gradient(ellipse at
 .gate-card .eyebrow{font-size:.75rem;letter-spacing:.16em;font-weight:800;color:var(--water);margin:0}
 .gate-card .auth-copy{margin:.4rem 0 1.4rem}
 .gate-card .auth-note{font-size:.85rem;margin:1.2rem 0 0}
+.startup-splash{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:1.5rem;background:var(--mist)}
+.splash-content{text-align:center}
+.splash-app-logo{display:block;width:5.5rem;height:5.5rem;margin:0 auto 1rem}
+.splash-content h1{color:var(--deep)}
+.powered-by{display:grid;justify-items:center;gap:.35rem;margin:1.5rem auto 0;color:var(--muted)}
+.powered-by span{font-size:.75rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.powered-by img{display:block;width:min(11rem,55vw);height:auto}
+.gate-card>.powered-by{margin-top:1.5rem;padding-top:1rem;border-top:1px solid var(--line)}
 .gate label{text-align:left}
 .gate input{min-height:3rem;margin-top:.3rem}
 .login-form label{margin:1rem 0}

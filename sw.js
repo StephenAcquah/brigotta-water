@@ -1,8 +1,8 @@
 // Keeps the app itself on the phone so it opens without internet. Change VERSION after editing files.
-const VERSION = 'brigotta-v9';
+const VERSION = 'brigotta-v10';
 const LIBRARY = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';
 const FILES = ['./', 'index.html', 'styles.css', 'config.js', 'js/app.js', 'js/calc.js', 'js/db.js', 'js/offline.js',
-  'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'guide/index.html',
+  'icon.svg', 'icon-192.png', 'icon-512.png', 'nexus4lab-logo.svg', 'manifest.webmanifest', 'guide/index.html',
   ...['home', 'customers', 'add', 'bills', 'person', 'pay', 'receipt', 'settings', 'offline', 'bill'].map((n) => `guide/${n}.png`), LIBRARY];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));

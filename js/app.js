@@ -697,7 +697,9 @@ window.addEventListener('hashchange', () => { dialog.close(); render(); window.s
 /* ---------- Start ---------- */
 function gate(html) {
   document.body.classList.add('signed-out');
-  view.innerHTML = `<section class="gate"><div class="gate-card"><img src="icon.svg" alt="" width="88">${html}</div></section>`;
+  view.innerHTML = `<section class="gate"><div class="gate-card"><img src="icon.svg" alt="" width="88">${html}
+    <div class="powered-by"><span>Powered by</span><img src="nexus4lab-logo.svg" alt="Nexus4 Lab"></div>
+  </div></section>`;
   updateInstallButtons();
 }
 async function start() {
@@ -751,5 +753,11 @@ async function start() {
     gate(`<h1>Could not load</h1><p>${esc(explain(e))}</p><button class="btn" onclick="location.reload()">Try again</button>`);
   }
 }
-start();
+Promise.all([
+  start(),
+  new Promise((resolve) => setTimeout(resolve, 2000)),
+]).then(() => {
+  $('#startup-splash')?.remove();
+  view.setAttribute('aria-busy', 'false');
+});
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch((e) => console.warn(e));
